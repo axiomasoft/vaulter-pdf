@@ -25,6 +25,11 @@ final class PdfModule
         return $this->isEnabled() && $this->layerWritesEnabled;
     }
 
+    public function isLayerMergeEnabled(): bool
+    {
+        return $this->isLayerWriteEnabled();
+    }
+
     public function key(): string
     {
         return $this->isEnabled() ? self::KEY : self::FALLBACK_KEY;
