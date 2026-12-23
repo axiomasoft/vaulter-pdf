@@ -1,0 +1,156 @@
+[
+  {
+    "id": "MG07-01-distinct-overlap-geometry",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"z":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]},"z":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}}}
+  },
+  {
+    "id": "MG07-02-body-versus-rect",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,30,80,50]}},"fields":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,30,80,50]}},"fields":{}}}
+  },
+  {
+    "id": "MG07-03-body-versus-body",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Отказать","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"field_diverged","path":"/marks/a/body"}],"losses":[],"reason":"field_diverged"}
+  },
+  {
+    "id": "MG07-04-delete-versus-edit",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"delete_edit","path":"/marks/a"}],"losses":[],"reason":"delete_edit"}
+  },
+  {
+    "id": "MG07-05-same-removal",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{}},
+    "expected": {"decision":"noop","conflicts":[],"losses":[],"reason":"already_current"}
+  },
+  {
+    "id": "MG07-06-replies",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]},"m1":{"body":"Есть вопрос","page":1,"rectPt":[10,20,80,40],"parentId":"a"}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]},"m2":{"body":"Согласую","page":1,"rectPt":[10,20,80,40],"parentId":"a"}},"fields":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]},"m1":{"body":"Есть вопрос","page":1,"rectPt":[10,20,80,40],"parentId":"a"},"m2":{"body":"Согласую","page":1,"rectPt":[10,20,80,40],"parentId":"a"}},"fields":{}}}
+  },
+  {
+    "id": "MG07-07-parent-deleted",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]},"m1":{"body":"Есть вопрос","page":1,"rectPt":[10,20,80,40],"parentId":"a"}},"fields":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"parent_deleted","path":"/marks/a"}],"losses":[],"reason":"parent_deleted"}
+  },
+  {
+    "id": "MG07-08-same-id-reuse",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"id_collision","path":"/marks/a"}],"losses":[],"reason":"id_collision"}
+  },
+  {
+    "id": "MG07-09-field-plus-note",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"client":"ООО Север"}},
+    "remote": {"pdfRef":"docA","marks":{"b":{"body":"Да","page":2,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{"b":{"body":"Да","page":2,"rectPt":[10,20,80,40]}},"fields":{"client":"ООО Север"}}}
+  },
+  {
+    "id": "MG07-10-field-versus-field",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{"total":"10"}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"total":"11"}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{"total":"12"}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"field_diverged","path":"/fields/total"}],"losses":[],"reason":"field_diverged"}
+  },
+  {
+    "id": "MG07-11-logical-widgets",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{"client":"Пётр"}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"approved":true,"client":"Пётр"}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{"currency":"RUB","client":"Пётр"}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{},"fields":{"approved":true,"currency":"RUB","client":"Пётр"}}}
+  },
+  {
+    "id": "MG07-12-explicit-false",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{"approved":true,"client":"Пётр"}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"approved":false,"client":"Пётр"}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{"approved":true,"client":"Иван"}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{},"fields":{"approved":false,"client":"Иван"}}}
+  },
+  {
+    "id": "MG07-13-file-changed",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docB","marks":{},"fields":{}},
+    "expected": {"decision":"copy","conflicts":[],"losses":[],"reason":"pdf_changed"}
+  },
+  {
+    "id": "MG07-14-signature",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"sign":"123"}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{}},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"forbidden_field"}
+  },
+  {
+    "id": "MG07-15-bounds",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,5000,5000]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{}},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"invalid_rect"}
+  },
+  {
+    "id": "MG07-16-invalid-option",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"currency":"XXX"}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{}},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"invalid_option"}
+  },
+  {
+    "id": "MG07-17-other-page",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":2,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"retarget","path":"/marks/a/anchor"}],"losses":[],"reason":"retarget"}
+  },
+  {
+    "id": "MG07-18-rotated-and-scaled",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{"client":"Пётр"}},
+    "local": {"pdfRef":"docA","marks":{"b":{"body":"Да","page":2,"rectPt":[20,40,60,80]}},"fields":{"client":"Пётр"},"viewWitness":{"markId":"b","zoom":2,"rectCss":[80,40,160,120]}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{"approved":true,"client":"Пётр"}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"pdfRef":"docA","marks":{"b":{"body":"Да","page":2,"rectPt":[20,40,60,80]}},"fields":{"approved":true,"client":"Пётр"}}}
+  },
+  {
+    "id": "MG07-19-same-field-same-value",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"client":"Анна"}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{"client":"Анна"}},
+    "expected": {"decision":"noop","conflicts":[],"losses":[],"reason":"already_current"}
+  },
+  {
+    "id": "MG07-20-revoked",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{},"access":"revoked"},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"access_revoked"}
+  },
+  {
+    "id": "MG07-21-merged-invalid",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{},"fields":{"client":"Ирина"}},
+    "local": {"pdfRef":"docA","marks":{},"fields":{"client":""}},
+    "remote": {"pdfRef":"docA","marks":{},"fields":{"approved":true,"client":"Ирина"}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"cross_field","path":"/fields/client"}],"losses":[],"reason":"cross_field"}
+  },
+  {
+    "id": "MG07-22-same-note-same-body",
+    "base": {"profile":"pdf-layer@1","catalog":"act-v1","pdfRef":"docA","marks":{"a":{"body":"Подтвердить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "local": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "remote": {"pdfRef":"docA","marks":{"a":{"body":"Проверить","page":1,"rectPt":[10,20,80,40]}},"fields":{}},
+    "expected": {"decision":"noop","conflicts":[],"losses":[],"reason":"already_current"}
+  }
+]

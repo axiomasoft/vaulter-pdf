@@ -13,7 +13,7 @@ interface Vector {
 
 const vectorsPath = resolve(
   process.env.VAULTER_VECTORS ??
-    '../vaulter/plan/office-next/examples/contracts/MG07.json',
+    'contracts/merge/MG07.json',
 )
 const vectors = JSON.parse(readFileSync(vectorsPath, 'utf8')) as Vector[]
 

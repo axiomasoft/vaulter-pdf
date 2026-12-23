@@ -10,7 +10,7 @@ use Vaulter\Pdf\Exchange\QualifiedDocxPdfExporter;
 use Vaulter\Pdf\Exchange\RendererQualification;
 use ZipArchive;
 
-final class QualifiedDocxPdfExporterTest
+final class QualifiedDocxPdfExporterTest extends \PHPUnit\Framework\TestCase
 {
     /**
      * @return array<string, mixed>
@@ -104,5 +104,15 @@ final class QualifiedDocxPdfExporterTest
         );
 
         return $exporter->converterVersion() === '' && $exporter->templateVersion() === '';
+    }
+
+    public function test_qualification_is_invalidated_by_a_font_change(): void
+    {
+        self::assertTrue(self::verifySingleFontInvalidation());
+    }
+
+    public function test_provider_requires_explicit_enablement(): void
+    {
+        self::assertTrue(self::verifyProviderDisabledByDefault());
     }
 }

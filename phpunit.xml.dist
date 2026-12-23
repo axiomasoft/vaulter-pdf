@@ -5,6 +5,7 @@
     <testsuites>
         <testsuite name="Pdf">
             <directory>packages/pdf/tests</directory>
+            <directory>packages/exchange/tests</directory>
         </testsuite>
     </testsuites>
 </phpunit>
