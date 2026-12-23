@@ -1,0 +1,13 @@
+{
+  "name": "vaulter-pdf",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/runtime",
+    "packages/vue"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:contract": "node tests/consumer/host-contract.mjs"
+  }
+}

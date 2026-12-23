@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "vaulter/pdf",
+  "handlerKey": "vaulter/pdf",
+  "fallbackHandlerKey": "vaulter/pdf-preview",
+  "mimeTypes": ["application/pdf"],
+  "extensionFallback": false,
+  "requiredPorts": ["fileHandlers", "contentDelivery", "accessControl"],
+  "optionalPorts": ["thumbnails", "telemetry"],
+  "capabilities": {
+    "view": true,
+    "search": true,
+    "outline": true,
+    "textLayer": true,
+    "activeContent": false,
+    "embeddedFiles": false,
+    "scripts": false,
+    "autoActions": false
+  },
+  "limits": {
+    "rangeChunkBytes": 65536,
+    "coalesceMaxBytes": 1048576,
+    "fullDownloadFallbackMaxBytes": 16777216,
+    "maxCanvasPixels": 16000000,
+    "maxTotalActivePixels": 48000000
+  }
+}

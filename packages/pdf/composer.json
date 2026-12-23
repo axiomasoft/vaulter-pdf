@@ -1,0 +1,19 @@
+{
+    "name": "vaulter/pdf",
+    "description": "PDF file handler and module registration for Vaulter",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Vaulter\\Pdf\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Vaulter\\Pdf\\Tests\\": "tests/"
+        }
+    }
+}

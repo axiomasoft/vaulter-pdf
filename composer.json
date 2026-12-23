@@ -1,0 +1,22 @@
+{
+    "name": "vaulter/pdf-monorepo",
+    "description": "Vaulter PDF viewing module (PF01)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Vaulter\\Pdf\\": "packages/pdf/src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Vaulter\\Pdf\\Tests\\": "packages/pdf/tests/",
+            "Tests\\": "tests/"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaulter.local/contracts/v1/reader.schema.json",
+  "title": "Vaulter PDF Reader Contract v1",
+  "type": "object",
+  "required": ["kind", "revision", "writeMode", "handle", "length", "abilities"],
+  "properties": {
+    "kind": { "const": "pdf" },
+    "revision": { "type": "string", "minLength": 1 },
+    "writeMode": { "const": "read-only" },
+    "handle": { "type": "string", "minLength": 1 },
+    "length": { "type": "integer", "minimum": 0 },
+    "abilities": {
+      "type": "object",
+      "required": ["view", "download", "print", "search", "outline"],
+      "properties": {
+        "view": { "type": "boolean" },
+        "download": { "type": "boolean" },
+        "print": { "type": "boolean" },
+        "search": { "type": "boolean" },
+        "outline": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
