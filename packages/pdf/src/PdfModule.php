@@ -12,11 +12,17 @@ final class PdfModule
     public function __construct(
         private readonly bool $enabled = true,
         private readonly bool $hostCompatible = true,
+        private readonly bool $layerWritesEnabled = true,
     ) {}
 
     public function isEnabled(): bool
     {
         return $this->enabled && $this->hostCompatible;
+    }
+
+    public function isLayerWriteEnabled(): bool
+    {
+        return $this->isEnabled() && $this->layerWritesEnabled;
     }
 
     public function key(): string

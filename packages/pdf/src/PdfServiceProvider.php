@@ -17,4 +17,14 @@ final class PdfServiceProvider
     {
         return $this->module->isEnabled() ? [PdfFileHandler::class] : [];
     }
+
+    /**
+     * @return list<class-string>
+     */
+    public function operations(): array
+    {
+        return $this->module->isEnabled()
+            ? [Operations\SavePdfLayer::class, Operations\ExportPdfCopy::class]
+            : [];
+    }
 }

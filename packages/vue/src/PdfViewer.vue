@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import PdfComments from './annotations/PdfComments.vue'
+import type { LayerEvent } from '@vaulter/pdf-runtime'
 
 defineProps<{
   revision: string
   pageCount?: number
   searchEnabled?: boolean
   outlineEnabled?: boolean
+  commentsEnabled?: boolean
+  comments?: readonly LayerEvent[]
 }>()
 
 const currentPage = ref(1)
@@ -27,5 +31,6 @@ const query = ref('')
       >
     </div>
     <div class="vaulter-pdf-canvas" role="document" aria-label="PDF Document" />
+    <PdfComments v-if="commentsEnabled && comments" :events="comments" />
   </div>
 </template>
