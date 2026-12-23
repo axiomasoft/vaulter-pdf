@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": [
     "packages/runtime",
-    "packages/vue"
+    "packages/vue",
+    "workers/render"
   ],
   "scripts": {
     "test": "vitest run",

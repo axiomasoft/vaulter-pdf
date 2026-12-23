@@ -8,12 +8,14 @@
     },
     "autoload": {
         "psr-4": {
-            "Vaulter\\Pdf\\": "packages/pdf/src/"
+            "Vaulter\\Pdf\\": "packages/pdf/src/",
+            "Vaulter\\Pdf\\Exchange\\": "packages/exchange/src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
             "Vaulter\\Pdf\\Tests\\": "packages/pdf/tests/",
+            "Vaulter\\Pdf\\Exchange\\Tests\\": "packages/exchange/tests/",
             "Tests\\": "tests/"
         }
     },

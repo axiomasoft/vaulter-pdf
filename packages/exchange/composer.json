@@ -1,0 +1,28 @@
+{
+    "name": "vaulter/pdf-exchange",
+    "description": "Qualified DOCX-to-PDF exporter for Vaulter Editor Pro exchange (PF02)",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Vaulter\\Pdf\\Exchange\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Vaulter\\Pdf\\Exchange\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Vaulter\\Pdf\\Exchange\\PdfExchangeServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
