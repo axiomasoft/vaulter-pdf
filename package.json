@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "packages/extract",
     "packages/runtime",
     "packages/vue",
     "workers/render"

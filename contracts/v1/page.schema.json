@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaulter.local/contracts/v1/page.schema.json",
+  "title": "Vaulter PDF Extracted Page Contract v1",
+  "type": "object",
+  "required": ["page", "status", "blocks", "warnings"],
+  "properties": {
+    "page": { "type": "integer", "minimum": 1 },
+    "status": {
+      "type": "string",
+      "enum": ["native", "ocr", "scanned", "degraded"]
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "rectPt", "text", "confidence", "method"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": {
+            "type": "string",
+            "enum": ["text", "table", "image", "heading"]
+          },
+          "rectPt": {
+            "type": "object",
+            "required": ["x", "y", "width", "height"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "width": { "type": "number", "minimum": 0 },
+              "height": { "type": "number", "minimum": 0 }
+            },
+            "additionalProperties": false
+          },
+          "text": { "type": "string" },
+          "confidence": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "method": {
+            "type": "string",
+            "enum": ["native", "ocr"]
+          },
+          "needsManualReview": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}
