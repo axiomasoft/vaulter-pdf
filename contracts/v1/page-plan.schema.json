@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaulter.local/contracts/v1/page-plan.schema.json",
+  "title": "Vaulter PDF Page Plan Contract v1",
+  "type": "object",
+  "required": ["schemaVersion", "operation", "entries", "sourceToOutputMap", "warnings"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "operation": {
+      "type": "string",
+      "enum": ["extract", "merge", "rotate", "redact"]
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "instanceId",
+          "sourceId",
+          "revision",
+          "sourcePage",
+          "outputPage",
+          "rotation",
+          "widthPt",
+          "heightPt",
+          "permissions"
+        ],
+        "properties": {
+          "instanceId": { "type": "string", "minLength": 1 },
+          "sourceId": { "type": "string", "minLength": 1 },
+          "revision": { "type": "string", "minLength": 1 },
+          "sourcePage": { "type": "integer", "minimum": 1 },
+          "outputPage": { "type": "integer", "minimum": 1 },
+          "rotation": {
+            "type": "integer",
+            "enum": [0, 90, 180, 270]
+          },
+          "widthPt": { "type": "number", "exclusiveMinimum": 0 },
+          "heightPt": { "type": "number", "exclusiveMinimum": 0 },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["read", "extract", "merge", "rotate", "redact", "annotate"]
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sourceToOutputMap": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["instanceId", "sourceRef", "outputPage"],
+        "properties": {
+          "instanceId": { "type": "string", "minLength": 1 },
+          "sourceRef": { "type": "string", "minLength": 1 },
+          "outputPage": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}
