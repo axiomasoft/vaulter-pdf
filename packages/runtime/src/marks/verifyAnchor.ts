@@ -1,4 +1,4 @@
-import type { PdfRect, Rotation } from './geometry.ts'
+import type { PdfRect, Rotation } from './geometry'
 
 export interface CatalogPageSpec {
   page: number
@@ -7,15 +7,58 @@ export interface CatalogPageSpec {
   rotation: Rotation
 }
 
+export interface PageGeometryCatalog {
+  readonly id?: string
+  readonly pages: Readonly<Record<number, CatalogPageSpec>>
+}
+
 export interface ViewWitness {
   markId: string
   zoom: number
   rectCss: readonly [number, number, number, number]
 }
 
-export const ACT_V1_PAGES: Readonly<Record<number, CatalogPageSpec>> = {
-  1: { page: 1, cropBox: [0, 0, 600, 800], userUnit: 1, rotation: 0 },
-  2: { page: 2, cropBox: [10, 20, 310, 420], userUnit: 2, rotation: 90 },
+/** Test preset for MG07 contract vector verification. Production callers pass a dynamic PageGeometryCatalog. */
+export const ACT_V1_PAGES: Readonly<Record<number, CatalogPageSpec>> = Object.freeze({
+  1: Object.freeze({ page: 1, cropBox: [0, 0, 600, 800] as const, userUnit: 1, rotation: 0 as const }),
+  2: Object.freeze({ page: 2, cropBox: [10, 20, 310, 420] as const, userUnit: 2, rotation: 90 as const }),
+})
+
+/** Named test preset catalog for MG07 contract vectors. */
+export const ACT_V1_PAGE_CATALOG: PageGeometryCatalog = Object.freeze({
+  id: 'act-v1',
+  pages: ACT_V1_PAGES,
+})
+
+export function createPageGeometryCatalog(
+  pages: Iterable<CatalogPageSpec> | Readonly<Record<number, CatalogPageSpec>>,
+  id?: string,
+): PageGeometryCatalog {
+  const map: Record<number, CatalogPageSpec> = Object.create(null) as Record<number, CatalogPageSpec>
+  if (Symbol.iterator in Object(pages)) {
+    for (const spec of pages as Iterable<CatalogPageSpec>) {
+      if (!Number.isInteger(spec.page) || spec.page < 1) {
+        throw new RangeError(`Invalid catalog page number: ${spec.page}`)
+      }
+      map[spec.page] = { ...spec, cropBox: [...spec.cropBox] as [number, number, number, number] }
+    }
+  } else {
+    for (const [k, spec] of Object.entries(pages as Readonly<Record<number, CatalogPageSpec>>)) {
+      const pageNum = Number(k)
+      if (!Number.isInteger(pageNum) || pageNum < 1) {
+        continue
+      }
+      map[pageNum] = { ...spec, cropBox: [...spec.cropBox] as [number, number, number, number] }
+    }
+  }
+  return id !== undefined ? { id, pages: map } : { pages: map }
+}
+
+export function resolvePageCatalog(catalog: PageGeometryCatalog | string): PageGeometryCatalog | null {
+  if (typeof catalog === 'string') {
+    return catalog === 'act-v1' ? ACT_V1_PAGE_CATALOG : null
+  }
+  return catalog
 }
 
 export function roundMilliPt(value: number): number {
@@ -98,22 +141,31 @@ export function cssRectToPdfRect(
 export function isValidMarkRect(
   page: number,
   rectPt: unknown,
-  catalog: string = 'act-v1',
+  catalog: PageGeometryCatalog | string = ACT_V1_PAGE_CATALOG,
 ): rectPt is PdfRect {
+  if (!Number.isInteger(page) || page < 1) {
+    return false
+  }
   if (!Array.isArray(rectPt) || rectPt.length !== 4) {
     return false
   }
-  const [x0, y0, x1, y1] = rectPt as number[]
-  if (![x0, y0, x1, y1].every((v) => typeof v === 'number' && Number.isFinite(v))) {
+  const [x0, y0, x1, y1] = rectPt as unknown[]
+  if (
+    typeof x0 !== 'number' || !Number.isFinite(x0) ||
+    typeof y0 !== 'number' || !Number.isFinite(y0) ||
+    typeof x1 !== 'number' || !Number.isFinite(x1) ||
+    typeof y1 !== 'number' || !Number.isFinite(y1)
+  ) {
     return false
   }
   if (x1 <= x0 || y1 <= y0) {
     return false
   }
-  if (catalog !== 'act-v1') {
+  const resolved = resolvePageCatalog(catalog)
+  if (!resolved) {
     return false
   }
-  const spec = ACT_V1_PAGES[page]
+  const spec = Object.prototype.hasOwnProperty.call(resolved.pages, page) ? resolved.pages[page] : undefined
   if (!spec) {
     return false
   }
@@ -134,10 +186,11 @@ export function verifyViewWitness(
   witness: ViewWitness,
   page: number,
   expectedRectPt: PdfRect,
-  catalog: string = 'act-v1',
+  catalog: PageGeometryCatalog | string = ACT_V1_PAGE_CATALOG,
 ): boolean {
-  if (catalog !== 'act-v1') return false
-  const spec = ACT_V1_PAGES[page]
+  const resolved = resolvePageCatalog(catalog)
+  if (!resolved) return false
+  const spec = Object.prototype.hasOwnProperty.call(resolved.pages, page) ? resolved.pages[page] : undefined
   if (!spec) return false
   try {
     const computed = cssRectToPdfRect(witness.rectCss, spec, witness.zoom)

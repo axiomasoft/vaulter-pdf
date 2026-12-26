@@ -5,7 +5,7 @@ export interface MergeConflict {
 
 export type FieldValue = string | boolean
 
-export interface ActV1FieldRule {
+export interface AcroFormFieldRule {
   type: 'text' | 'checkbox' | 'choice' | 'signature'
   maxLength?: number
   options?: readonly string[]
@@ -13,12 +13,73 @@ export interface ActV1FieldRule {
   readonly?: boolean
 }
 
-export const ACT_V1_FIELDS: Readonly<Record<string, ActV1FieldRule>> = {
-  client: { type: 'text', maxLength: 120 },
-  total: { type: 'text', maxLength: 30 },
-  approved: { type: 'checkbox', widgets: 2 },
-  currency: { type: 'choice', options: ['RUB', 'EUR'] },
-  sign: { type: 'signature', readonly: true },
+/** Backwards-compatible alias for {@link AcroFormFieldRule}. */
+export type ActV1FieldRule = AcroFormFieldRule
+
+export type CrossFieldValidator = (fields: Readonly<Record<string, FieldValue>>) => MergeConflict[]
+
+export interface AcroFormFieldCatalog {
+  readonly id?: string
+  readonly fields: Readonly<Record<string, AcroFormFieldRule>>
+  readonly crossFieldValidators?: readonly CrossFieldValidator[]
+}
+
+const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
+
+export function isSafeRecordKey(key: string): boolean {
+  return key.length > 0 && !FORBIDDEN_KEYS.has(key)
+}
+
+/** Test preset for MG07 contract vector verification. Production callers pass a dynamic AcroFormFieldCatalog. */
+export const ACT_V1_FIELDS: Readonly<Record<string, AcroFormFieldRule>> = Object.freeze({
+  client: Object.freeze({ type: 'text' as const, maxLength: 120 }),
+  total: Object.freeze({ type: 'text' as const, maxLength: 30 }),
+  approved: Object.freeze({ type: 'checkbox' as const, widgets: 2 }),
+  currency: Object.freeze({ type: 'choice' as const, options: ['RUB', 'EUR'] as const }),
+  sign: Object.freeze({ type: 'signature' as const, readonly: true }),
+})
+
+const actV1CrossFieldValidator: CrossFieldValidator = (fields) => {
+  const conflicts: MergeConflict[] = []
+  if (fields.approved === true) {
+    const client = fields.client
+    if (typeof client !== 'string' || client.trim().length === 0) {
+      conflicts.push({ code: 'cross_field', path: '/fields/client' })
+    }
+  }
+  return conflicts
+}
+
+/** Named test preset catalog for MG07 contract vectors. */
+export const ACT_V1_FIELD_CATALOG: AcroFormFieldCatalog = Object.freeze({
+  id: 'act-v1',
+  fields: ACT_V1_FIELDS,
+  crossFieldValidators: [actV1CrossFieldValidator],
+})
+
+export function createAcroFormFieldCatalog(
+  fields: Readonly<Record<string, AcroFormFieldRule>>,
+  options?: { id?: string; crossFieldValidators?: readonly CrossFieldValidator[] },
+): AcroFormFieldCatalog {
+  const safeFields: Record<string, AcroFormFieldRule> = Object.create(null) as Record<string, AcroFormFieldRule>
+  for (const [name, rule] of Object.entries(fields)) {
+    if (!isSafeRecordKey(name)) {
+      throw new RangeError(`Unsafe AcroForm field name: ${name}`)
+    }
+    safeFields[name] = { ...rule, ...(rule.options ? { options: [...rule.options] } : {}) }
+  }
+  return {
+    ...(options?.id !== undefined ? { id: options.id } : {}),
+    fields: safeFields,
+    ...(options?.crossFieldValidators !== undefined ? { crossFieldValidators: [...options.crossFieldValidators] } : {}),
+  }
+}
+
+export function resolveFieldCatalog(catalog: AcroFormFieldCatalog | string): AcroFormFieldCatalog | null {
+  if (typeof catalog === 'string') {
+    return catalog === 'act-v1' ? ACT_V1_FIELD_CATALOG : null
+  }
+  return catalog
 }
 
 const MISSING = Symbol('missing')
@@ -26,12 +87,16 @@ const MISSING = Symbol('missing')
 export function validateFieldEntry(
   name: string,
   value: unknown,
-  catalog: string = 'act-v1',
+  catalog: AcroFormFieldCatalog | string = ACT_V1_FIELD_CATALOG,
 ): { ok: true } | { ok: false; reason: 'forbidden_field' | 'invalid_option' } {
-  if (catalog !== 'act-v1') {
+  if (!isSafeRecordKey(name)) {
     return { ok: false, reason: 'forbidden_field' }
   }
-  const rule = ACT_V1_FIELDS[name]
+  const resolved = resolveFieldCatalog(catalog)
+  if (!resolved) {
+    return { ok: false, reason: 'forbidden_field' }
+  }
+  const rule = Object.prototype.hasOwnProperty.call(resolved.fields, name) ? resolved.fields[name] : undefined
   if (!rule || rule.readonly || rule.type === 'signature') {
     return { ok: false, reason: 'forbidden_field' }
   }
@@ -62,7 +127,9 @@ export function mergeFields(
 ): { fields: Record<string, FieldValue>; conflicts: MergeConflict[] } {
   const keys = Array.from(
     new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]),
-  ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  )
+    .filter(isSafeRecordKey)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 
   const fields: Record<string, FieldValue> = {}
   const conflicts: MergeConflict[] = []
@@ -83,7 +150,12 @@ export function mergeFields(
     }
 
     if (resolved !== MISSING) {
-      fields[key] = resolved
+      Object.defineProperty(fields, key, {
+        value: resolved,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
     }
   }
 
@@ -92,13 +164,15 @@ export function mergeFields(
 
 export function validateCrossFields(
   fields: Readonly<Record<string, FieldValue>>,
+  catalog: AcroFormFieldCatalog | string = ACT_V1_FIELD_CATALOG,
 ): MergeConflict[] {
+  const resolved = resolveFieldCatalog(catalog)
+  if (!resolved || !resolved.crossFieldValidators) {
+    return []
+  }
   const conflicts: MergeConflict[] = []
-  if (fields.approved === true) {
-    const client = fields.client
-    if (typeof client !== 'string' || client.trim().length === 0) {
-      conflicts.push({ code: 'cross_field', path: '/fields/client' })
-    }
+  for (const validator of resolved.crossFieldValidators) {
+    conflicts.push(...validator(fields))
   }
   return conflicts
 }

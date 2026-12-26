@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: Vaulter PDF HTTP API
+  version: 1.0.0
+  description: >-
+    Canonical HTTP v1 contract for Vaulter PDF document metadata, bounded byte-range
+    streaming, persistent annotation/AcroForm layers, conditional 3-way merges,
+    and derived PDF copy exports.
+servers:
+  - url: /api/vaulter-pdf/v1
+security:
+  - bearerAuth: []
+paths:
+  /documents/{node}:
+    get:
+      operationId: vaulter.pdf.v1.documents.show
+      summary: Read PDF metadata, page count, abilities, and layer head with strong ETag
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+      responses:
+        '200':
+          description: PDF document metadata
+          headers:
+            ETag:
+              schema: { type: string }
+              description: Strong ETag formatted as `"{node}.{generation}.{head_version}"`
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+            X-Vaulter-Api-Version:
+              schema: { type: string, const: '1' }
+        '404':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+  /documents/{node}/stream:
+    get:
+      operationId: vaulter.pdf.v1.documents.stream
+      summary: Stream bounded PDF bytes with HTTP Range support
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - name: Range
+          in: header
+          required: false
+          schema: { type: string, example: 'bytes=0-65535' }
+      responses:
+        '200':
+          description: Full PDF bytes when within bounded chunk limit
+        '206':
+          description: Partial PDF byte range
+          headers:
+            Accept-Ranges:
+              schema: { type: string, const: 'bytes' }
+            Content-Range:
+              schema: { type: string }
+            X-Vaulter-Pdf-Revision:
+              schema: { type: string }
+        '404':
+          $ref: '#/components/responses/Problem'
+        '416':
+          $ref: '#/components/responses/Problem'
+  /documents/{node}/layers:
+    get:
+      operationId: vaulter.pdf.v1.layers.show
+      summary: Read PDF annotation/AcroForm layer head and revisions
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+      responses:
+        '200':
+          description: Layer state and revisions
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: vaulter.pdf.v1.layers.store
+      summary: Append an annotation or AcroForm layer revision with If-Match and Idempotency-Key
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/VaulterIfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Idempotent replay of an already committed event
+        '201':
+          description: Saved new layer revision
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+  /documents/{node}/layers/merge:
+    post:
+      operationId: vaulter.pdf.v1.layers.merge
+      summary: Commit a 3-way merged annotation/AcroForm snapshot conditionally
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/VaulterIfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Merge committed or idempotently replayed
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+  /documents/{node}/exports:
+    post:
+      operationId: vaulter.pdf.v1.exports.store
+      summary: Create a derived PDF copy export job stored in vaulter-media (requires Download ability)
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Idempotent replay of existing export job
+        '201':
+          description: Created and completed PDF export job with UUIDv7 ID
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+  /documents/{node}/exports/{job}:
+    get:
+      operationId: vaulter.pdf.v1.exports.show
+      summary: Read persisted PDF export job metadata (requires Download ability)
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - name: job
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Persisted export job record
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    NodeId:
+      name: node
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      schema: { type: string }
+    VaulterIfMatch:
+      name: X-Vaulter-If-Match
+      in: header
+      required: false
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, minLength: 1, maxLength: 191 }
+  responses:
+    Problem:
+      description: RFC 9457 Problem Details envelope
+      headers:
+        Cache-Control:
+          schema: { type: string, const: 'private, no-store' }
+        X-Vaulter-Api-Version:
+          schema: { type: string, const: '1' }
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title, status, code, detail, retryable, request_id]
+            properties:
+              type: { type: string }
+              title: { type: string }
+              status: { type: integer }
+              code: { type: string }
+              detail: { type: string }
+              retryable: { type: boolean }
+              request_id: { type: string }
+              meta: { type: object }
