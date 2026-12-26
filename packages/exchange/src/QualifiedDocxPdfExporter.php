@@ -5,23 +5,32 @@ declare(strict_types=1);
 namespace Vaulter\Pdf\Exchange;
 
 use Closure;
+use Packman\Attributes\Api;
 use RuntimeException;
-use ZipArchive;
+use Vaulter\EditorPro\Contracts\PdfExportRequest;
+use Vaulter\EditorPro\Contracts\PdfExportResult;
+use Vaulter\EditorPro\Contracts\VerifiedDocumentPdfExporter;
 
 /**
- * Qualified DOCX-to-PDF exporter enforcing qualification manifests,
- * container/digest checks, isolated temp directories, and independent PDF verification.
+ * Qualified DOCX-to-PDF exporter implementing Vaulter Editor Pro's VerifiedDocumentPdfExporter / DocumentPdfExporter.
+ * Enforces qualification manifests, strict ZIP/OOXML container guards, isolated 0700/0600 temp files,
+ * and FlateDecode-aware independent PDF verification.
  *
  * Disabled by default; bind to DocumentPdfExporter::class only after host qualification.
  */
-final class QualifiedDocxPdfExporter
+#[Api(since: '1.0')]
+final class QualifiedDocxPdfExporter implements VerifiedDocumentPdfExporter
 {
-    public const MAX_INPUT_BYTES = 50 * 1024 * 1024;
+    public const int MAX_INPUT_BYTES = 50 * 1024 * 1024;
 
-    public const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+    public const int MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+
+    public const int MAX_INFLATED_STREAM_BYTES = 8 * 1024 * 1024;
+
+    public const int MAX_TOTAL_INFLATED_BYTES = 32 * 1024 * 1024;
 
     /** @var list<string> */
-    private const ALLOWED_OPTIONS = [
+    private const array ALLOWED_OPTIONS = [
         'title',
         'projection',
         'resolved_sources',
@@ -32,9 +41,9 @@ final class QualifiedDocxPdfExporter
     ];
 
     /**
-     * @param  array<string, string>  $environmentFonts
-     * @param  Closure(string $workDir, string $docxPath, string $profileId, array<string, mixed> $options): string  $converter
-     * @param  (Closure(string $pdfBytes): array{pageCount: int, text: string, openable: bool})|null  $reader
+     * @param array<string, string>                                                       $environmentFonts
+     * @param Closure(string, string, string, array<string, mixed>): string               $converter
+     * @param (Closure(string): array{pageCount: int, text: string, openable: bool})|null $reader
      */
     public function __construct(
         private readonly RendererQualification $qualification,
@@ -46,6 +55,7 @@ final class QualifiedDocxPdfExporter
         private readonly ?string $environmentLocale = null,
         private readonly int $maxInputBytes = self::MAX_INPUT_BYTES,
         private readonly int $maxOutputBytes = self::MAX_OUTPUT_BYTES,
+        private readonly DocxContainerGuard $containerGuard = new DocxContainerGuard,
     ) {}
 
     public function converterVersion(): string
@@ -68,8 +78,25 @@ final class QualifiedDocxPdfExporter
         );
     }
 
+    public function export(PdfExportRequest $request): PdfExportResult
+    {
+        $exported = $this->exportBytes(
+            sourceBytes: $request->sourceBytes,
+            sourceFormat: $request->sourceFormat,
+            sourceSha256: $request->sourceSha256,
+            options: $request->options,
+        );
+
+        return new PdfExportResult(
+            bytes: $exported['bytes'],
+            sha256: $exported['sha256'],
+            pageCount: $exported['pageCount'],
+            diagnostics: $exported['diagnostics'],
+        );
+    }
+
     /**
-     * @param  array<string, mixed>  $options
+     * @param  array<string, mixed>                                                                    $options
      * @return array{bytes: string, sha256: string, pageCount: int, diagnostics: array<string, mixed>}
      */
     public function exportBytes(
@@ -91,25 +118,31 @@ final class QualifiedDocxPdfExporter
             throw new RuntimeException('invalid_source_size');
         }
 
-        if (! hash_equals(hash('sha256', $sourceBytes), strtolower($sourceSha256))) {
+        if (!hash_equals(hash('sha256', $sourceBytes), strtolower($sourceSha256))) {
             throw new RuntimeException('source_digest_mismatch');
         }
 
         foreach (array_keys($options) as $key) {
-            if (! in_array($key, self::ALLOWED_OPTIONS, true)) {
+            if (!in_array($key, self::ALLOWED_OPTIONS, true)) {
                 throw new RuntimeException('disallowed_export_option:'.$key);
             }
         }
 
         $workDir = sys_get_temp_dir().'/vaulter-pdf-'.bin2hex(random_bytes(8));
-        if (! mkdir($workDir, 0700, true) && ! is_dir($workDir)) {
+        if (!mkdir($workDir, 0700, true) && !is_dir($workDir)) {
             throw new RuntimeException('temp_dir_create_failed');
         }
 
         $docxPath = $workDir.'/input.docx';
+
         try {
-            file_put_contents($docxPath, $sourceBytes);
-            $this->assertValidDocxContainer($docxPath);
+            $written = file_put_contents($docxPath, $sourceBytes);
+            if ($written === false || $written !== $inputSize) {
+                throw new RuntimeException('temp_docx_write_failed');
+            }
+            @chmod($docxPath, 0600);
+
+            $this->containerGuard->assertSafePath($docxPath);
 
             $pdfBytes = ($this->converter)($workDir, $docxPath, $this->qualification->profileId, $options);
 
@@ -119,37 +152,17 @@ final class QualifiedDocxPdfExporter
         }
     }
 
-    private function assertValidDocxContainer(string $docxPath): void
-    {
-        if (! class_exists(ZipArchive::class)) {
-            return;
-        }
-
-        $zip = new ZipArchive;
-        if ($zip->open($docxPath) !== true) {
-            throw new RuntimeException('invalid_docx_container');
-        }
-
-        try {
-            if ($zip->locateName('word/document.xml') === false) {
-                throw new RuntimeException('missing_word_document_xml');
-            }
-        } finally {
-            $zip->close();
-        }
-    }
-
     /**
-     * @param  array<string, mixed>  $options
+     * @param  array<string, mixed>                                                                    $options
      * @return array{bytes: string, sha256: string, pageCount: int, diagnostics: array<string, mixed>}
      */
     private function verifyPdfOutput(string $pdfBytes, string $sourceSha256, array $options): array
     {
-        if (strlen($pdfBytes) === 0 || strlen($pdfBytes) > $this->maxOutputBytes) {
+        if ($pdfBytes === '' || strlen($pdfBytes) > $this->maxOutputBytes) {
             throw new RuntimeException('invalid_pdf_size');
         }
 
-        if (! str_starts_with($pdfBytes, '%PDF-') || ! str_ends_with(rtrim($pdfBytes), '%%EOF')) {
+        if (!str_starts_with($pdfBytes, '%PDF-') || !str_ends_with(rtrim($pdfBytes), '%%EOF')) {
             throw new RuntimeException('invalid_pdf_markers');
         }
 
@@ -159,15 +172,16 @@ final class QualifiedDocxPdfExporter
 
         if ($this->reader !== null) {
             $parsed = ($this->reader)($pdfBytes);
-            $openable = (bool) ($parsed['openable'] ?? false);
-            $pageCount = (int) ($parsed['pageCount'] ?? 0);
-            $text = (string) ($parsed['text'] ?? '');
+            $openable = $parsed['openable'];
+            $pageCount = $parsed['pageCount'];
+            $text = $parsed['text'];
         } else {
-            $pageCount = preg_match_all('/\/Type\s*\/Page\b(?!s)/', $pdfBytes);
-            $text = $pdfBytes;
+            $matched = preg_match_all('/\/Type\s*\/Page\b(?!s)/', $pdfBytes);
+            $pageCount = is_int($matched) ? $matched : 0;
+            $text = $this->extractSearchableText($pdfBytes);
         }
 
-        if (! $openable) {
+        if (!$openable) {
             throw new RuntimeException('pdf_unopenable');
         }
 
@@ -176,12 +190,12 @@ final class QualifiedDocxPdfExporter
         }
 
         $requiredText = is_string($options['required_text'] ?? null) ? $options['required_text'] : null;
-        if ($requiredText !== null && $requiredText !== '' && ! str_contains($text, $requiredText)) {
+        if ($requiredText !== null && $requiredText !== '' && !str_contains($text, $requiredText)) {
             throw new RuntimeException('pdf_missing_required_text');
         }
 
         $requiredAmount = is_string($options['required_amount'] ?? null) ? $options['required_amount'] : null;
-        if ($requiredAmount !== null && $requiredAmount !== '' && ! str_contains($text, $requiredAmount)) {
+        if ($requiredAmount !== null && $requiredAmount !== '' && !str_contains($text, $requiredAmount)) {
             throw new RuntimeException('pdf_missing_required_amount');
         }
 
@@ -199,9 +213,102 @@ final class QualifiedDocxPdfExporter
         ];
     }
 
+    /**
+     * Extract text from both FlateDecode-compressed and uncompressed PDF streams under strict budgets.
+     */
+    private function extractSearchableText(string $pdfBytes): string
+    {
+        $chunks = [];
+        $totalInflated = 0;
+
+        $matched = preg_match_all('/<<(.*?)>>\s*stream\r?\n(.*?)\r?\nendstream/s', $pdfBytes, $matches, PREG_SET_ORDER);
+        if (is_int($matched) && $matched > 0) {
+            foreach ($matches as $match) {
+                $dict = $match[1];
+                $rawStream = $match[2];
+
+                if (preg_match('/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/', $dict) === 1) {
+                    $inflated = $this->safeInflate($rawStream);
+                    if ($inflated === null) {
+                        continue;
+                    }
+                    $streamBody = $inflated;
+                } else {
+                    if (strlen($rawStream) > self::MAX_INFLATED_STREAM_BYTES) {
+                        continue;
+                    }
+                    $streamBody = $rawStream;
+                }
+
+                $totalInflated += strlen($streamBody);
+                if ($totalInflated > self::MAX_TOTAL_INFLATED_BYTES) {
+                    break;
+                }
+
+                $decoded = $this->extractPdfStringTokens($streamBody);
+                $chunks[] = $decoded !== '' ? $decoded : $streamBody;
+            }
+        }
+
+        // Also include uncompressed literal strings or comments for minimal synthetic PDFs without streams.
+        $chunks[] = $this->extractPdfStringTokens($pdfBytes);
+        $chunks[] = $pdfBytes;
+
+        return implode("\n", array_filter($chunks, static fn (string $s): bool => $s !== ''));
+    }
+
+    private function safeInflate(string $compressed): ?string
+    {
+        if ($compressed === '') {
+            return '';
+        }
+
+        $inflated = @gzuncompress($compressed, self::MAX_INFLATED_STREAM_BYTES);
+        if (is_string($inflated)) {
+            return $inflated;
+        }
+
+        $inflated = @gzinflate($compressed, self::MAX_INFLATED_STREAM_BYTES);
+
+        return is_string($inflated) ? $inflated : null;
+    }
+
+    private function extractPdfStringTokens(string $stream): string
+    {
+        $parts = [];
+        if (preg_match_all('/\(([^()\\\\]*(?:\\\\.[^()\\\\]*)*)\)\s*(?:Tj|\'|\")/', $stream, $tj) > 0) {
+            foreach ($tj[1] as $literal) {
+                $parts[] = str_replace(
+                    ['\\n', '\\r', '\\t', '\\(', '\\)', '\\\\'],
+                    ["\n", "\r", "\t", '(', ')', '\\'],
+                    $literal,
+                );
+            }
+        }
+        if (preg_match_all('/\[(.*?)\]\s*TJ/s', $stream, $tjArr) > 0) {
+            foreach ($tjArr[1] as $body) {
+                if (preg_match_all('/\(([^()\\\\]*(?:\\\\.[^()\\\\]*)*)\)/', $body, $items) > 0) {
+                    $joined = '';
+                    foreach ($items[1] as $item) {
+                        $joined .= str_replace(
+                            ['\\n', '\\r', '\\t', '\\(', '\\)', '\\\\'],
+                            ["\n", "\r", "\t", '(', ')', '\\'],
+                            $item,
+                        );
+                    }
+                    if ($joined !== '') {
+                        $parts[] = $joined;
+                    }
+                }
+            }
+        }
+
+        return implode("\n", $parts);
+    }
+
     private function removeDirectory(string $dir): void
     {
-        if (! is_dir($dir)) {
+        if (!is_dir($dir)) {
             return;
         }
 

@@ -1,0 +1,27 @@
+{
+    "$schema": "https://axiomasoft.dev/schemas/packman/packman.schema.json",
+    "schema_version": 1,
+    "name": "axiomasoft/vaulter-pdf",
+    "profile": "laravel-package",
+    "php": ">=8.5 <8.7",
+    "phpstan_level": "max",
+    "provider_max_lines": 80,
+    "packages": [
+        {
+            "name": "axiomasoft/vaulter-pdf",
+            "path": "packages/pdf",
+            "namespace": "Vaulter\\Pdf\\",
+            "profile": "laravel-package",
+            "layer": "L3",
+            "type": "capability"
+        },
+        {
+            "name": "axiomasoft/vaulter-pdf-exchange",
+            "path": "packages/exchange",
+            "namespace": "Vaulter\\Pdf\\Exchange\\",
+            "profile": "laravel-package",
+            "layer": "L3",
+            "type": "capability"
+        }
+    ]
+}

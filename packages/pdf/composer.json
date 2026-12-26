@@ -1,10 +1,33 @@
 {
-    "name": "vaulter/pdf",
-    "description": "PDF file handler and module registration for Vaulter",
+    "name": "axiomasoft/vaulter-pdf",
+    "description": "Vaulter PDF — PDF file handler, document type, persistent annotation/AcroForm layers, and copy export for Vaulter.",
     "type": "library",
     "license": "proprietary",
+    "homepage": "https://github.com/axiomasoft/vaulter-pdf",
+    "authors": [
+        {
+            "name": "Dmitry Vostrikov",
+            "email": "dv.vostrikov@gmail.com"
+        }
+    ],
     "require": {
-        "php": "^8.4"
+        "php": ">=8.5 <8.7",
+        "ext-mbstring": "*",
+        "ext-zlib": "*",
+        "axiomasoft/packman": "^0.1",
+        "axiomasoft/packman-plugins": "^0.1",
+        "axiomasoft/packman-schema": "^0.1",
+        "axiomasoft/vaulter-core": "^1.0",
+        "axiomasoft/vaulter-documents": "^1.0",
+        "axiomasoft/vaulter-drive": "^1.0",
+        "axiomasoft/vaulter-media": "^1.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "orchestra/testbench": "^11.3",
+        "pestphp/pest": "^5.2",
+        "phpstan/phpstan": "^2.3"
     },
     "autoload": {
         "psr-4": {
@@ -14,6 +37,24 @@
     "autoload-dev": {
         "psr-4": {
             "Vaulter\\Pdf\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Vaulter\\Pdf\\VaulterPdfServiceProvider"
+            ]
+        },
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
         }
     }
 }

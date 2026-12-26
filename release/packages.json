@@ -1,0 +1,82 @@
+{
+    "schema": "vaulter.release/v2",
+    "php": [
+        {
+            "name": "axiomasoft/vaulter-pdf",
+            "path": "packages/pdf",
+            "split": "axiomasoft/vaulter-pdf",
+            "channel": "private",
+            "release_line": "php-pdf",
+            "tag_prefix": "pdf-v",
+            "license": "proprietary",
+            "access": "restricted",
+            "tested_ranges": {
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-media": "^1.0"
+            }
+        },
+        {
+            "name": "axiomasoft/vaulter-pdf-exchange",
+            "path": "packages/exchange",
+            "split": "axiomasoft/vaulter-pdf-exchange",
+            "channel": "private",
+            "release_line": "php-pdf-exchange",
+            "tag_prefix": "pdf-exchange-v",
+            "license": "proprietary",
+            "access": "restricted",
+            "tested_ranges": {
+                "axiomasoft/vaulter-editor-pro-exchange": "^1.0"
+            }
+        }
+    ],
+    "npm": [
+        {
+            "name": "@vaulter/pdf-runtime",
+            "path": "packages/runtime",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-pdf-runtime",
+            "tag_prefix": "@vaulter/pdf-runtime@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        },
+        {
+            "name": "@vaulter/pdf-extract",
+            "path": "packages/extract",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-pdf-extract",
+            "tag_prefix": "@vaulter/pdf-extract@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        },
+        {
+            "name": "@vaulter/pdf-vue",
+            "path": "packages/vue",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-pdf-vue",
+            "tag_prefix": "@vaulter/pdf-vue@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {
+                "@vaulter/pdf-runtime": "^1.0"
+            }
+        },
+        {
+            "name": "@vaulter/pdf-render-worker",
+            "path": "workers/render",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-pdf-render-worker",
+            "tag_prefix": "@vaulter/pdf-render-worker@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        }
+    ]
+}

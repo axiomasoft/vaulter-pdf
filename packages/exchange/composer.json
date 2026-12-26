@@ -1,10 +1,31 @@
 {
-    "name": "vaulter/pdf-exchange",
-    "description": "Qualified DOCX-to-PDF exporter for Vaulter Editor Pro exchange (PF02)",
+    "name": "axiomasoft/vaulter-pdf-exchange",
+    "description": "Vaulter PDF Exchange — qualified DOCX-to-PDF exporter implementing Vaulter Editor Pro DocumentPdfExporter.",
     "type": "library",
     "license": "proprietary",
+    "homepage": "https://github.com/axiomasoft/vaulter-pdf",
+    "authors": [
+        {
+            "name": "Dmitry Vostrikov",
+            "email": "dv.vostrikov@gmail.com"
+        }
+    ],
     "require": {
-        "php": "^8.4"
+        "php": ">=8.5 <8.7",
+        "ext-libxml": "*",
+        "ext-mbstring": "*",
+        "ext-xmlreader": "*",
+        "ext-zip": "*",
+        "ext-zlib": "*",
+        "axiomasoft/packman": "^0.1",
+        "axiomasoft/vaulter-editor-pro-exchange": "^1.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "orchestra/testbench": "^11.3",
+        "pestphp/pest": "^5.2",
+        "phpstan/phpstan": "^2.3"
     },
     "autoload": {
         "psr-4": {
@@ -21,8 +42,17 @@
             "providers": [
                 "Vaulter\\Pdf\\Exchange\\PdfExchangeServiceProvider"
             ]
+        },
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
         }
     },
-    "minimum-stability": "stable",
-    "prefer-stable": true
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
 }

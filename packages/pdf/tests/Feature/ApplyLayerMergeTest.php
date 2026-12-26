@@ -2,16 +2,27 @@
 
 declare(strict_types=1);
 
+use Vaulter\Drive\Access\Roles\RoleRegistry;
+use Vaulter\Drive\Testing\Drive\DriveTestHelpers;
+use Vaulter\Pdf\Data\PdfProblem;
 use Vaulter\Pdf\Operations\ApplyLayerMerge;
+use Vaulter\Pdf\Support\PdfContextKey;
 
-it('commits one layer under concurrent race, replays ACK idempotently, and preserves late local replies', function (): void {
-    $op = new ApplyLayerMerge();
-    $sha = str_repeat('a', 64);
+it('commits layer merge in DB, replays idempotently, rejects payload mismatch, and guards PDF digest', function (): void {
+    $drive = DriveTestHelpers::drive();
+    $owner = DriveTestHelpers::actor($drive, 301);
+    $node = $this->uploadPdf($drive, $owner);
+    $ctx = $this->contextFor($drive, $owner);
+    $revId = $node->file?->revisionId ?? 'orig-1';
+    $sha = $node->file?->sha256 ?? str_repeat('a', 64);
+    $tenantId = PdfContextKey::tenantId($ctx);
 
-    $first = $op->handle([
+    $op = app(ApplyLayerMerge::class);
+
+    $first = $op->handle($ctx, [
         'workspace_id' => 'ws-1',
-        'resource_id' => 'doc-1',
-        'original_revision_id' => 'orig-1',
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
         'original_sha256' => $sha,
         'operation_id' => 'op-1',
         'expected_layer_revision' => 0,
@@ -24,17 +35,17 @@ it('commits one layer under concurrent race, replays ACK idempotently, and prese
         ],
     ]);
 
-    expect($first['status'])->toBe('committed');
-    expect($first['receipt']['layer_revision'])->toBe(1);
-    expect($first['receipt']['generation'])->toBe(1);
-    expect($first['preserved_events'])->toHaveCount(1);
-    expect($first['preserved_events'][0]['seq'])->toBe(3);
+    expect($first['status'])->toBe('committed')
+        ->and($first['receipt']['layer_revision'])->toBe(1)
+        ->and($first['receipt']['generation'])->toBe(1)
+        ->and($first['preserved_events'])->toHaveCount(1)
+        ->and($first['preserved_events'][0]['seq'])->toBe(3);
 
     // Competing commit on stale generation
-    $competing = $op->handle([
+    $competing = $op->handle($ctx, [
         'workspace_id' => 'ws-1',
-        'resource_id' => 'doc-1',
-        'original_revision_id' => 'orig-1',
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
         'original_sha256' => $sha,
         'operation_id' => 'op-2',
         'expected_layer_revision' => 0,
@@ -42,14 +53,14 @@ it('commits one layer under concurrent race, replays ACK idempotently, and prese
         'candidate' => ['marks' => ['b' => ['body' => 'Competing']], 'fields' => []],
     ]);
 
-    expect($competing['status'])->toBe('stale_remote');
-    expect($op->snapshotsFor('ws-1', 'doc-1', 'orig-1'))->toHaveCount(1);
+    expect($competing['status'])->toBe('stale_remote')
+        ->and($op->snapshotsFor($tenantId, 'ws-1', $node->id, $revId))->toHaveCount(1);
 
-    // Lost ACK replay returns existing receipt without creating a second snapshot
-    $replay = $op->handle([
+    // Lost ACK replay returns existing receipt from DB
+    $replay = app(ApplyLayerMerge::class)->handle($ctx, [
         'workspace_id' => 'ws-1',
-        'resource_id' => 'doc-1',
-        'original_revision_id' => 'orig-1',
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
         'original_sha256' => $sha,
         'operation_id' => 'op-1',
         'expected_layer_revision' => 0,
@@ -62,22 +73,71 @@ it('commits one layer under concurrent race, replays ACK idempotently, and prese
         ],
     ]);
 
-    expect($replay['status'])->toBe('idempotent');
-    expect($replay['receipt']['layer_revision'])->toBe(1);
-    expect($replay['preserved_events'])->toHaveCount(1);
-    expect($op->snapshotsFor('ws-1', 'doc-1', 'orig-1'))->toHaveCount(1);
+    expect($replay['status'])->toBe('idempotent')
+        ->and($replay['receipt']['layer_revision'])->toBe(1)
+        ->and($replay['preserved_events'])->toHaveCount(1)
+        ->and($op->snapshotsFor($tenantId, 'ws-1', $node->id, $revId))->toHaveCount(1);
+
+    // Reusing op-1 with different candidate throws 409 idempotency_payload_mismatch
+    expect(fn (): array => $op->handle($ctx, [
+        'workspace_id' => 'ws-1',
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
+        'original_sha256' => $sha,
+        'operation_id' => 'op-1',
+        'expected_layer_revision' => 0,
+        'expected_generation' => 0,
+        'candidate' => ['marks' => ['a' => ['body' => 'DIFFERENT']], 'fields' => []],
+        'acked_seq' => 2,
+    ]))->toThrow(PdfProblem::class);
 
     // Changed original PDF returns copy/pdf_changed
-    $changedPdf = $op->handle([
+    $changedPdf = $op->handle($ctx, [
         'workspace_id' => 'ws-1',
-        'resource_id' => 'doc-1',
-        'original_revision_id' => 'orig-1',
-        'original_sha256' => str_repeat('b', 64),
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
+        'original_sha256' => str_repeat('f', 64),
         'operation_id' => 'op-3',
         'expected_layer_revision' => 1,
         'expected_generation' => 1,
         'candidate' => ['marks' => [], 'fields' => []],
     ]);
-    expect($changedPdf['status'])->toBe('copy');
-    expect($changedPdf['reason'])->toBe('pdf_changed');
+
+    expect($changedPdf['status'])->toBe('copy')
+        ->and($changedPdf['reason'])->toBe('pdf_changed');
+});
+
+it('blocks layer merge when actor lacks server-side Drive permission', function (): void {
+    $drive = DriveTestHelpers::drive();
+    $owner = DriveTestHelpers::actor($drive, 302);
+    $node = $this->uploadPdf($drive, $owner);
+    $stranger = $this->makeUser(303);
+    $reviewer = $this->makeUser(304);
+    $this->grantRole($node, $reviewer, RoleRegistry::REVIEWER);
+
+    $revId = $node->file?->revisionId ?? 'orig-1';
+    $sha = $node->file?->sha256 ?? str_repeat('a', 64);
+    $op = app(ApplyLayerMerge::class);
+
+    // Stranger without View -> 404 masked
+    expect(fn (): array => $op->handle($this->contextFor($drive, $stranger), [
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
+        'original_sha256' => $sha,
+        'operation_id' => 'op-stranger',
+        'expected_layer_revision' => 0,
+        'expected_generation' => 0,
+        'candidate' => ['marks' => [], 'fields' => []],
+    ]))->toThrow(PdfProblem::class);
+
+    // Reviewer cannot merge AcroForm fields (requires Edit)
+    expect(fn (): array => $op->handle($this->contextFor($drive, $reviewer), [
+        'resource_id' => $node->id,
+        'original_revision_id' => $revId,
+        'original_sha256' => $sha,
+        'operation_id' => 'op-rev-field',
+        'expected_layer_revision' => 0,
+        'expected_generation' => 0,
+        'candidate' => ['marks' => [], 'fields' => ['client' => 'Acme']],
+    ]))->toThrow(PdfProblem::class);
 });
