@@ -1,6 +1,6 @@
 export type Rotation = 0 | 90 | 180 | 270
 
-/** Canonical PDF rectangle `[x0, y0, x1, y1]` in points relative to unrotated CropBox bottom-left. */
+/** Canonical PDF rectangle `[x0, y0, x1, y1]` in points in PDF user space (including CropBox origin). */
 export type PdfRect = readonly [number, number, number, number]
 
 export interface ViewRect {
@@ -20,6 +20,14 @@ export interface PageMetrics {
   scale: number
 }
 
+export interface CropBoxMetrics {
+  cx0: number
+  cy0: number
+  widthPt: number
+  heightPt: number
+  unit: number
+}
+
 export function normalizeRotation(rotation: number): Rotation {
   const normalized = ((Math.round(rotation / 90) * 90) % 360 + 360) % 360
   if (normalized === 0 || normalized === 90 || normalized === 180 || normalized === 270) {
@@ -34,13 +42,7 @@ function assertFinite(value: number, label: string): void {
   }
 }
 
-function getBoxDimensionsPt(metrics: PageMetrics): {
-  cx0: number
-  cy0: number
-  widthPt: number
-  heightPt: number
-  unit: number
-} {
+export function getBoxDimensionsPt(metrics: PageMetrics): CropBoxMetrics {
   const unit = metrics.userUnit ?? 1
   assertFinite(unit, 'userUnit')
   assertFinite(metrics.scale, 'scale')
@@ -63,6 +65,8 @@ function getBoxDimensionsPt(metrics: PageMetrics): {
 function viewPointToPdfPoint(
   vx: number,
   vy: number,
+  cx0: number,
+  cy0: number,
   widthPt: number,
   heightPt: number,
   rotation: Rotation,
@@ -70,51 +74,66 @@ function viewPointToPdfPoint(
 ): [number, number] {
   const sx = vx / scale
   const sy = vy / scale
+  let pxRel: number
+  let pyRel: number
   switch (rotation) {
     case 0:
-      return [sx, heightPt - sy]
+      pxRel = sx
+      pyRel = heightPt - sy
+      break
     case 90:
-      return [sy, sx]
+      pxRel = sy
+      pyRel = sx
+      break
     case 180:
-      return [widthPt - sx, sy]
+      pxRel = widthPt - sx
+      pyRel = sy
+      break
     case 270:
-      return [widthPt - sy, heightPt - sx]
+      pxRel = widthPt - sy
+      pyRel = heightPt - sx
+      break
   }
+  return [cx0 + pxRel, cy0 + pyRel]
 }
 
 function pdfPointToViewPoint(
   px: number,
   py: number,
+  cx0: number,
+  cy0: number,
   widthPt: number,
   heightPt: number,
   rotation: Rotation,
   scale: number,
 ): [number, number] {
+  const pxRel = px - cx0
+  const pyRel = py - cy0
   let sx: number
   let sy: number
   switch (rotation) {
     case 0:
-      sx = px
-      sy = heightPt - py
+      sx = pxRel
+      sy = heightPt - pyRel
       break
     case 90:
-      sx = py
-      sy = px
+      sx = pyRel
+      sy = pxRel
       break
     case 180:
-      sx = widthPt - px
-      sy = py
+      sx = widthPt - pxRel
+      sy = pyRel
       break
     case 270:
-      sx = heightPt - py
-      sy = widthPt - px
+      sx = heightPt - pyRel
+      sy = widthPt - pxRel
       break
   }
   return [sx * scale, sy * scale]
 }
 
 export function validatePdfRect(rect: PdfRect, metrics: PageMetrics): void {
-  const { widthPt, heightPt } = getBoxDimensionsPt(metrics)
+  const { cx0, cy0, widthPt, heightPt } = getBoxDimensionsPt(metrics)
   const [x0, y0, x1, y1] = rect
   assertFinite(x0, 'rect[0]')
   assertFinite(y0, 'rect[1]')
@@ -126,14 +145,18 @@ export function validatePdfRect(rect: PdfRect, metrics: PageMetrics): void {
   }
 
   const epsilon = 1e-3
-  if (x0 < -epsilon || y0 < -epsilon || x1 > widthPt + epsilon || y1 > heightPt + epsilon) {
+  if (
+    x0 < cx0 - epsilon ||
+    y0 < cy0 - epsilon ||
+    x1 > cx0 + widthPt + epsilon ||
+    y1 > cy0 + heightPt + epsilon
+  ) {
     throw new RangeError('PDF rect exceeds page CropBox bounds')
   }
 }
 
 /**
- * Convert all 4 corners of a viewport rectangle to canonical PDF points
- * relative to the bottom-left corner of the unrotated CropBox.
+ * Convert all 4 corners of a viewport rectangle to PDF points including non-zero CropBox origin (cx0, cy0).
  */
 export function viewToPdf(rect: ViewRect, metrics: PageMetrics): PdfRect {
   assertFinite(rect.x, 'rect.x')
@@ -141,7 +164,7 @@ export function viewToPdf(rect: ViewRect, metrics: PageMetrics): PdfRect {
   assertFinite(rect.width, 'rect.width')
   assertFinite(rect.height, 'rect.height')
 
-  const { widthPt, heightPt } = getBoxDimensionsPt(metrics)
+  const { cx0, cy0, widthPt, heightPt } = getBoxDimensionsPt(metrics)
   const rotation = normalizeRotation(metrics.rotation)
 
   const corners: Array<[number, number]> = [
@@ -157,7 +180,7 @@ export function viewToPdf(rect: ViewRect, metrics: PageMetrics): PdfRect {
   let maxY = -Infinity
 
   for (const [vx, vy] of corners) {
-    const [px, py] = viewPointToPdfPoint(vx, vy, widthPt, heightPt, rotation, metrics.scale)
+    const [px, py] = viewPointToPdfPoint(vx, vy, cx0, cy0, widthPt, heightPt, rotation, metrics.scale)
     if (px < minX) minX = px
     if (py < minY) minY = py
     if (px > maxX) maxX = px
@@ -170,12 +193,12 @@ export function viewToPdf(rect: ViewRect, metrics: PageMetrics): PdfRect {
 }
 
 /**
- * Convert a canonical PDF rectangle back to viewport coordinates
- * under the specified rotation, scale, CropBox, and UserUnit.
+ * Convert a PDF rectangle back to viewport coordinates under the specified rotation, scale,
+ * non-zero CropBox origin (cx0, cy0), and UserUnit.
  */
 export function pdfToView(rect: PdfRect, metrics: PageMetrics): ViewRect {
   validatePdfRect(rect, metrics)
-  const { widthPt, heightPt } = getBoxDimensionsPt(metrics)
+  const { cx0, cy0, widthPt, heightPt } = getBoxDimensionsPt(metrics)
   const rotation = normalizeRotation(metrics.rotation)
 
   const [x0, y0, x1, y1] = rect
@@ -192,7 +215,7 @@ export function pdfToView(rect: PdfRect, metrics: PageMetrics): ViewRect {
   let maxY = -Infinity
 
   for (const [px, py] of corners) {
-    const [vx, vy] = pdfPointToViewPoint(px, py, widthPt, heightPt, rotation, metrics.scale)
+    const [vx, vy] = pdfPointToViewPoint(px, py, cx0, cy0, widthPt, heightPt, rotation, metrics.scale)
     if (vx < minX) minX = vx
     if (vy < minY) minY = vy
     if (vx > maxX) maxX = vx

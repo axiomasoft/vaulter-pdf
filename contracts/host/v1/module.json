@@ -1,27 +1,25 @@
 {
-  "schemaVersion": "1.0.0",
   "id": "vaulter/pdf",
-  "handlerKey": "vaulter/pdf",
-  "fallbackHandlerKey": "vaulter/pdf-preview",
-  "mimeTypes": ["application/pdf"],
-  "extensionFallback": false,
-  "requiredPorts": ["fileHandlers", "contentDelivery", "accessControl"],
-  "optionalPorts": ["thumbnails", "telemetry"],
-  "capabilities": {
-    "view": true,
-    "search": true,
-    "outline": true,
-    "textLayer": true,
-    "activeContent": false,
-    "embeddedFiles": false,
-    "scripts": false,
-    "autoActions": false
-  },
-  "limits": {
-    "rangeChunkBytes": 65536,
-    "coalesceMaxBytes": 1048576,
-    "fullDownloadFallbackMaxBytes": 16777216,
-    "maxCanvasPixels": 16000000,
-    "maxTotalActivePixels": 48000000
-  }
+  "version": "1.0.0",
+  "hostProtocolMajor": 1,
+  "title": "Vaulter PDF",
+  "dependencies": [
+    { "id": "vaulter/core" },
+    { "id": "vaulter/drive" },
+    { "id": "vaulter/documents" },
+    { "id": "vaulter/media" }
+  ],
+  "handlers": [
+    "vaulter/pdf"
+  ],
+  "capabilities": [
+    "pdf.view",
+    "pdf.search",
+    "pdf.outline",
+    "pdf.text-layer",
+    "pdf.annotations",
+    "pdf.forms",
+    "pdf.export",
+    "pdf.redact"
+  ]
 }

@@ -4,27 +4,37 @@ declare(strict_types=1);
 
 namespace Vaulter\Pdf;
 
-final class PdfServiceProvider
-{
-    public function __construct(
-        private readonly PdfModule $module = new PdfModule(),
-    ) {}
+use Illuminate\Support\ServiceProvider;
+use Override;
+use Packman\Attributes\Api;
+use Vaulter\Modules\OffersModules;
 
-    /**
-     * @return list<class-string<PdfFileHandler>>
-     */
-    public function handlers(): array
+/**
+ * Backwards-compatible alias provider extending Illuminate\Support\ServiceProvider.
+ * Prefer {@see VaulterPdfServiceProvider} for new registrations.
+ */
+#[Api(since: '1.0')]
+final class PdfServiceProvider extends ServiceProvider
+{
+    use OffersModules;
+
+    #[Override]
+    public function register(): void
     {
-        return $this->module->isEnabled() ? [PdfFileHandler::class] : [];
+        if ($this->moduleProviderRegistered()) {
+            return;
+        }
+
+        $this->mergeConfigFrom(dirname(__DIR__).'/config/vaulter-pdf.php', 'vaulter-pdf');
+        $this->offerModule(PdfModule::class);
     }
 
-    /**
-     * @return list<class-string>
-     */
-    public function operations(): array
+    public function boot(): void
     {
-        return $this->module->isEnabled()
-            ? [Operations\SavePdfLayer::class, Operations\ExportPdfCopy::class]
-            : [];
+        if ($this->moduleProviderBooted()) {
+            return;
+        }
+
+        $this->markModuleProviderBooted();
     }
 }

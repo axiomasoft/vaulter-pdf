@@ -1,4 +1,9 @@
 /vendor/
+/composer.lock
 /node_modules/
+/build/
+/.phpunit.cache/
 /.phpunit.result.cache
 /dist/
+/packages/*/dist/
+/workers/*/dist/

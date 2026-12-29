@@ -1,8 +1,36 @@
 {
   "name": "@vaulter/pdf-vue",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Vue 3 interactive PDF viewer, comments sidebar, and typed Vaulter PDF HTTP v1 client.",
+  "license": "proprietary",
   "type": "module",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "vaulter": {
+    "api": "1"
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/vaulter-pdf-vue.js",
+  "module": "./dist/vaulter-pdf-vue.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/vaulter-pdf-vue.js"
+    },
+    "./style.css": "./dist/vaulter-pdf-vue.css"
+  },
+  "scripts": {
+    "build": "vue-tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "vue-tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@vaulter/pdf-runtime": "1.0.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
   }
 }

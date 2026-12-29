@@ -1,17 +1,20 @@
-import type { PdfRect } from './geometry.ts'
+import type { PdfRect } from './geometry'
 import {
+  isSafeRecordKey,
   mergeFields,
   validateCrossFields,
   validateFieldEntry,
+  type AcroFormFieldCatalog,
   type FieldValue,
   type MergeConflict,
-} from './mergeFields.ts'
+} from './mergeFields'
 import {
   isValidMarkRect,
   rectsEqual,
   verifyViewWitness,
+  type PageGeometryCatalog,
   type ViewWitness,
-} from './verifyAnchor.ts'
+} from './verifyAnchor'
 
 export interface LayerMark {
   body: string
@@ -29,6 +32,11 @@ export interface PdfLayerSnapshot {
   fields: Readonly<Record<string, FieldValue>>
   access?: 'granted' | 'revoked'
   viewWitness?: ViewWitness
+}
+
+export interface MergeLayerOptions {
+  pageCatalog?: PageGeometryCatalog
+  fieldCatalog?: AcroFormFieldCatalog
 }
 
 export type LayerMergeDecision = 'merge' | 'noop' | 'conflict' | 'copy' | 'blocked'
@@ -68,6 +76,15 @@ function cloneMark(m: LayerMark): LayerMark {
   return out
 }
 
+function setSafeProperty<T>(target: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  })
+}
+
 function snapshotsEqual(
   a: { pdfRef: string; marks: Readonly<Record<string, LayerMark>>; fields: Readonly<Record<string, FieldValue>> },
   b: { pdfRef: string; marks: Readonly<Record<string, LayerMark>>; fields: Readonly<Record<string, FieldValue>> },
@@ -92,22 +109,29 @@ function snapshotsEqual(
 
 function validateSnapshot(
   snap: PdfLayerSnapshot,
-  catalog: string,
+  pageCatalog: PageGeometryCatalog | string,
+  fieldCatalog: AcroFormFieldCatalog | string,
 ): string | null {
-  for (const [, mark] of Object.entries(snap.marks)) {
-    if (!isValidMarkRect(mark.page, mark.rectPt, catalog)) {
+  for (const [key, mark] of Object.entries(snap.marks)) {
+    if (!isSafeRecordKey(key)) {
+      return 'forbidden_mark_id'
+    }
+    if (!isValidMarkRect(mark.page, mark.rectPt, pageCatalog)) {
       return 'invalid_rect'
     }
   }
   for (const [name, value] of Object.entries(snap.fields)) {
-    const res = validateFieldEntry(name, value, catalog)
+    const res = validateFieldEntry(name, value, fieldCatalog)
     if (!res.ok) {
       return res.reason
     }
   }
   if (snap.viewWitness) {
+    if (!isSafeRecordKey(snap.viewWitness.markId) || !Object.prototype.hasOwnProperty.call(snap.marks, snap.viewWitness.markId)) {
+      return 'invalid_rect'
+    }
     const target = snap.marks[snap.viewWitness.markId]
-    if (!target || !verifyViewWitness(snap.viewWitness, target.page, target.rectPt, catalog)) {
+    if (!target || !verifyViewWitness(snap.viewWitness, target.page, target.rectPt, pageCatalog)) {
       return 'invalid_rect'
     }
   }
@@ -202,15 +226,17 @@ export function mergeLayer(
   base: PdfLayerSnapshot,
   local: PdfLayerSnapshot,
   remote: PdfLayerSnapshot,
+  options?: MergeLayerOptions,
 ): LayerMergeResult {
   if (remote.access === 'revoked' || local.access === 'revoked' || base.access === 'revoked') {
     return { decision: 'blocked', conflicts: [], losses: [], reason: 'access_revoked' }
   }
 
-  const catalog = base.catalog ?? 'act-v1'
+  const pageCatalog: PageGeometryCatalog | string = options?.pageCatalog ?? base.catalog ?? 'act-v1'
+  const fieldCatalog: AcroFormFieldCatalog | string = options?.fieldCatalog ?? base.catalog ?? 'act-v1'
 
   for (const snap of [base, local, remote]) {
-    const err = validateSnapshot(snap, catalog)
+    const err = validateSnapshot(snap, pageCatalog, fieldCatalog)
     if (err !== null) {
       return { decision: 'blocked', conflicts: [], losses: [], reason: err }
     }
@@ -229,7 +255,9 @@ export function mergeLayer(
       ...Object.keys(local.marks),
       ...Object.keys(remote.marks),
     ]),
-  ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  )
+    .filter(isSafeRecordKey)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 
   const mergedMarks: Record<string, LayerMark> = {}
   const conflicts: MergeConflict[] = []
@@ -242,14 +270,14 @@ export function mergeLayer(
     if (b === MISSING) {
       if (l !== MISSING && r !== MISSING) {
         if (marksEqual(l, r)) {
-          mergedMarks[key] = cloneMark(r)
+          setSafeProperty(mergedMarks, key, cloneMark(r))
         } else {
           conflicts.push({ code: 'id_collision', path: `/marks/${key}` })
         }
       } else if (l !== MISSING) {
-        mergedMarks[key] = cloneMark(l)
+        setSafeProperty(mergedMarks, key, cloneMark(l))
       } else if (r !== MISSING) {
-        mergedMarks[key] = cloneMark(r)
+        setSafeProperty(mergedMarks, key, cloneMark(r))
       }
       continue
     }
@@ -272,33 +300,30 @@ export function mergeLayer(
       continue
     }
 
-    // All three present
     if (l !== MISSING && r !== MISSING) {
       if (marksEqual(l, r)) {
-        mergedMarks[key] = cloneMark(r)
+        setSafeProperty(mergedMarks, key, cloneMark(r))
       } else if (marksEqual(l, b)) {
-        mergedMarks[key] = cloneMark(r)
+        setSafeProperty(mergedMarks, key, cloneMark(r))
       } else if (marksEqual(r, b)) {
-        mergedMarks[key] = cloneMark(l)
+        setSafeProperty(mergedMarks, key, cloneMark(l))
       } else {
         const res = mergeMark(key, b, l, r)
         if (res.conflicts.length > 0) {
           conflicts.push(...res.conflicts)
         } else if (res.mark) {
-          mergedMarks[key] = res.mark
+          setSafeProperty(mergedMarks, key, res.mark)
         }
       }
     }
   }
 
-  // Reply graph integrity check: parent deleted in one branch while reply added in another
-  for (const [key, mark] of Object.entries(mergedMarks)) {
+  for (const [, mark] of Object.entries(mergedMarks)) {
     if (mark.parentId !== undefined && !Object.prototype.hasOwnProperty.call(mergedMarks, mark.parentId)) {
       const existsInConflict = conflicts.some((c) => c.path === `/marks/${mark.parentId}`)
       if (!existsInConflict) {
         conflicts.push({ code: 'parent_deleted', path: `/marks/${mark.parentId}` })
       }
-      void key
     }
   }
 
@@ -306,7 +331,7 @@ export function mergeLayer(
   conflicts.push(...fieldResult.conflicts)
 
   if (conflicts.length === 0) {
-    conflicts.push(...validateCrossFields(fieldResult.fields))
+    conflicts.push(...validateCrossFields(fieldResult.fields, fieldCatalog))
   }
 
   if (conflicts.length > 0) {

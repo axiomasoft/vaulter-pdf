@@ -2,7 +2,7 @@ export {
   convertDocxToPdf,
   sha256Hex,
   verifyProfileQualification,
-} from './convert.ts';
+} from './convert.js'
 
 export type {
   ConvertRequest,
@@ -12,7 +12,7 @@ export type {
   PageDiagnostic,
   QualificationManifest,
   QualificationProfile,
-} from './convert.ts';
+} from './convert.js'
 
 export {
   buildPagePlan,
@@ -21,7 +21,7 @@ export {
   rotatePages,
   transferAllowedAnnotations,
   validateMaskCoordinates,
-} from './pagePlan.ts';
+} from './pagePlan.js'
 
 export type {
   AnnotationRect,
@@ -37,7 +37,10 @@ export type {
   SourcePageSpec,
   SourceToOutputEntry,
   TransferredAnnotation,
-} from './pagePlan.ts';
+} from './pagePlan.js'
+
+export { executePagePlan } from './pageOps.js'
+export type { ExecutePagePlanResult } from './pageOps.js'
 
 export {
   INCREMENTAL_SAVE_FORBIDDEN,
@@ -45,21 +48,20 @@ export {
   assertRedactionConfirmation,
   auditRedactionPreconditions,
   redactCopy,
-} from './redactCopy.ts';
+} from './redactCopy.js'
 
 export type {
   RedactCopyRequest,
   RedactCopyResult,
-  RedactedContainerPayload,
   RedactionConfirmation,
   RenderedPageSurface,
   ReusedObjectRisk,
-} from './redactCopy.ts';
+} from './redactCopy.js'
 
-export { verifyCopy } from './verifyCopy.ts';
+export { verifyCopy } from './verifyCopy.js'
 
 export type {
   VerifyCopyIssue,
   VerifyCopyOptions,
   VerifyCopyResult,
-} from './verifyCopy.ts';
+} from './verifyCopy.js'

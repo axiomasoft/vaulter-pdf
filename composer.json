@@ -1,32 +1,115 @@
 {
-    "name": "vaulter/pdf-monorepo",
-    "description": "Vaulter PDF viewing module (PF01)",
+    "name": "axiomasoft/vaulter-pdf-monorepo",
+    "description": "Vaulter PDF — reader, annotation/AcroForm layers, destructive redaction, page operations, and qualified DOCX-to-PDF exchange (private monorepo workspace).",
     "type": "project",
     "license": "proprietary",
-    "require": {
-        "php": "^8.4"
-    },
-    "autoload": {
-        "psr-4": {
-            "Vaulter\\Pdf\\": "packages/pdf/src/",
-            "Vaulter\\Pdf\\Exchange\\": "packages/exchange/src/"
+    "homepage": "https://github.com/axiomasoft/vaulter-pdf",
+    "authors": [
+        {
+            "name": "Dmitry Vostrikov",
+            "email": "dv.vostrikov@gmail.com"
         }
+    ],
+    "support": {
+        "issues": "https://github.com/axiomasoft/vaulter-pdf/issues",
+        "source": "https://github.com/axiomasoft/vaulter-pdf"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "packages/*",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "axiomasoft/vaulter-pdf": "1.0.x-dev",
+                    "axiomasoft/vaulter-pdf-exchange": "1.0.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../vaulter/packages/*",
+            "exclude": [
+                "axiomasoft/vaulter-collaboration"
+            ],
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "axiomasoft/vaulter-core": "1.0.x-dev",
+                    "axiomasoft/vaulter-drive": "1.0.x-dev",
+                    "axiomasoft/vaulter-documents": "1.0.x-dev",
+                    "axiomasoft/vaulter-media": "1.0.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../vaulter-editor-pro/packages/exchange",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "axiomasoft/vaulter-editor-pro-exchange": "1.0.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../packman/packages/*",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "axiomasoft/packman": "0.1.2",
+                    "axiomasoft/packman-devtools": "0.1.2",
+                    "axiomasoft/packman-plugins": "0.1.2",
+                    "axiomasoft/packman-schema": "0.1.2",
+                    "axiomasoft/packman-testkit": "0.1.2"
+                }
+            }
+        }
+    ],
+    "require": {
+        "php": ">=8.5 <8.7",
+        "axiomasoft/vaulter-pdf": "^1.0",
+        "axiomasoft/vaulter-pdf-exchange": "^1.0"
+    },
+    "require-dev": {
+        "axiomasoft/packman-devtools": "^0.1",
+        "axiomasoft/vaulter-documents": "^1.0",
+        "axiomasoft/vaulter-drive": "^1.0",
+        "axiomasoft/vaulter-editor-pro-exchange": "^1.0",
+        "axiomasoft/vaulter-media": "^1.0",
+        "larastan/larastan": "~3.15.0",
+        "laravel/pint": "^1.32",
+        "orchestra/testbench": "^11.3",
+        "pestphp/pest": "^5.2",
+        "pestphp/pest-plugin-type-coverage": "^5.1",
+        "phpstan/phpstan": "~2.3.7",
+        "phpstan/phpstan-strict-rules": "^2.0.12",
+        "rector/rector": "~2.8.5",
+        "spaze/phpstan-disallowed-calls": "^4.15.1"
     },
     "autoload-dev": {
         "psr-4": {
             "Vaulter\\Pdf\\Tests\\": "packages/pdf/tests/",
-            "Vaulter\\Pdf\\Exchange\\Tests\\": "packages/exchange/tests/",
-            "Tests\\": "tests/"
+            "Vaulter\\Pdf\\Exchange\\Tests\\": "packages/exchange/tests/"
         }
     },
-    "minimum-stability": "stable",
+    "minimum-stability": "dev",
     "prefer-stable": true,
     "config": {
+        "sort-packages": true,
         "allow-plugins": {
             "pestphp/pest-plugin": true
         }
     },
-    "require-dev": {
-        "pestphp/pest": "^5.2"
+    "scripts": {
+        "lint": "@php vendor/bin/pint",
+        "lint:check": "@php vendor/bin/pint --test",
+        "analyse": "@php vendor/bin/phpstan analyse -c phpstan.neon.dist --memory-limit=1G --no-progress",
+        "phpstan": "@analyse",
+        "refactor": "@php vendor/bin/rector process",
+        "refactor:check": "@php vendor/bin/rector process --dry-run",
+        "test": "@php vendor/bin/pest -c phpunit.xml.dist",
+        "test:types": "@php -d memory_limit=1G vendor/bin/pest -c phpunit.xml.dist --type-coverage --min=100"
     }
 }

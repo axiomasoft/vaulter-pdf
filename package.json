@@ -1,7 +1,11 @@
 {
   "name": "vaulter-pdf",
   "private": true,
+  "license": "proprietary",
   "type": "module",
+  "engines": {
+    "node": ">=26.13.1"
+  },
   "workspaces": [
     "packages/extract",
     "packages/runtime",
@@ -9,13 +13,19 @@
     "workers/render"
   ],
   "scripts": {
+    "build": "npm run build --workspace @vaulter/pdf-runtime && npm run build --workspace @vaulter/pdf-extract && npm run build --workspace @vaulter/pdf-vue && npm run build --workspace @vaulter/pdf-render-worker",
     "test": "vitest run",
     "test:contract": "node tests/consumer/host-contract.mjs",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit && npm run typecheck --workspace @vaulter/pdf-runtime && npm run typecheck --workspace @vaulter/pdf-extract && npm run typecheck --workspace @vaulter/pdf-vue && npm run typecheck --workspace @vaulter/pdf-render-worker"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^17.4.6",
     "typescript": "^5.9.3",
+    "vite": "^6.2.0",
+    "vite-plugin-dts": "^4.5.3",
     "vitest": "^2.1.9",
     "vue": "^3.5.47",
     "vue-tsc": "^2.2.12"

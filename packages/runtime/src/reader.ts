@@ -33,6 +33,13 @@ export const DEFAULT_CHUNK_BYTES = 64 * 1024
 export const MAX_COALESCE_BYTES = 1024 * 1024
 export const MAX_FULL_DOWNLOAD_FALLBACK_BYTES = 16 * 1024 * 1024
 
+interface PendingRead {
+  offset: number
+  length: number
+  resolve: (bytes: Uint8Array) => void
+  reject: (reason: Error) => void
+}
+
 interface HandleState {
   id: string
   url: string
@@ -42,16 +49,37 @@ interface HandleState {
   controller: AbortController
   closed: boolean
   fullBuffer?: Uint8Array
+  pendingBatch: PendingRead[]
+  flushScheduled: boolean
+}
+
+export interface PdfReaderOptions {
+  chunkBytes?: number
+  maxCoalesceBytes?: number
 }
 
 export class PdfReader {
-  private handles = new Map<string, HandleState>()
-  private inflight = new Map<string, Promise<Uint8Array>>()
+  private readonly handles = new Map<string, HandleState>()
+  private readonly inflight = new Map<string, Promise<Uint8Array>>()
   private nextHandle = 1
   private generation = 0
+  private readonly chunkBytes: number
+  private readonly maxCoalesceBytes: number
   private readonly log: Array<{ generation: number; offset: number; length: number; status: number; actualLength: number }> = []
 
-  constructor(private readonly transport: PdfTransport) {}
+  constructor(
+    private readonly transport: PdfTransport,
+    options: PdfReaderOptions = {},
+  ) {
+    this.chunkBytes = options.chunkBytes ?? DEFAULT_CHUNK_BYTES
+    this.maxCoalesceBytes = options.maxCoalesceBytes ?? MAX_COALESCE_BYTES
+    if (!Number.isSafeInteger(this.chunkBytes) || this.chunkBytes < 1) {
+      throw new RangeError('chunkBytes must be a positive safe integer')
+    }
+    if (!Number.isSafeInteger(this.maxCoalesceBytes) || this.maxCoalesceBytes < this.chunkBytes) {
+      throw new RangeError('maxCoalesceBytes must be >= chunkBytes')
+    }
+  }
 
   open(input: { url: string; revision: string; length: number; abilities: PdfAbilities }): PdfOpenResult {
     // Switching document cancels all prior generations immediately.
@@ -66,6 +94,8 @@ export class PdfReader {
       generation: this.generation,
       controller: new AbortController(),
       closed: false,
+      pendingBatch: [],
+      flushScheduled: false,
     })
 
     return {
@@ -100,17 +130,20 @@ export class PdfReader {
       return state.fullBuffer.slice(offset, offset + length)
     }
 
-    const dedupeKey = `${handle}:${state.generation}:${offset}:${length}`
-    const existing = this.inflight.get(dedupeKey)
-    if (existing) {
-      return existing
+    // Split oversized reads into bounded chunks <= maxCoalesceBytes
+    if (length > this.maxCoalesceBytes) {
+      const output = new Uint8Array(length)
+      let cursor = 0
+      while (cursor < length) {
+        const chunkLen = Math.min(this.maxCoalesceBytes, length - cursor)
+        const chunk = await this.readBounded(state, offset + cursor, chunkLen)
+        output.set(chunk, cursor)
+        cursor += chunkLen
+      }
+      return output
     }
 
-    const task = this.fetchRange(state, offset, length).finally(() => {
-      this.inflight.delete(dedupeKey)
-    })
-    this.inflight.set(dedupeKey, task)
-    return task
+    return this.readBounded(state, offset, length)
   }
 
   close(handle: string): void {
@@ -119,22 +152,120 @@ export class PdfReader {
     state.closed = true
     state.controller.abort()
     this.handles.delete(handle)
+
+    // Reject any pending coalesced waiters for this handle
+    const pending = state.pendingBatch.splice(0, state.pendingBatch.length)
+    for (const waiter of pending) {
+      waiter.reject(new Error('Stale response discarded after document switch'))
+    }
+
+    // Purge all inflight entries belonging to this handle so memory never leaks
+    const prefix = `${handle}:`
+    for (const key of Array.from(this.inflight.keys())) {
+      if (key.startsWith(prefix)) {
+        this.inflight.delete(key)
+      }
+    }
   }
 
   closeAll(): void {
-    for (const state of this.handles.values()) {
-      state.closed = true
-      state.controller.abort()
+    for (const handle of Array.from(this.handles.keys())) {
+      this.close(handle)
     }
     this.handles.clear()
     this.inflight.clear()
+  }
+
+  inflightCount(): number {
+    return this.inflight.size
   }
 
   requestLog() {
     return [...this.log]
   }
 
+  private readBounded(state: HandleState, offset: number, length: number): Promise<Uint8Array> {
+    const dedupeKey = `${state.id}:${state.generation}:${offset}:${length}`
+    const existing = this.inflight.get(dedupeKey)
+    if (existing) {
+      return existing
+    }
+
+    const promise = new Promise<Uint8Array>((resolve, reject) => {
+      state.pendingBatch.push({ offset, length, resolve, reject })
+      if (!state.flushScheduled) {
+        state.flushScheduled = true
+        queueMicrotask(() => {
+          this.flushBatch(state)
+        })
+      }
+    }).finally(() => {
+      this.inflight.delete(dedupeKey)
+    })
+
+    this.inflight.set(dedupeKey, promise)
+    return promise
+  }
+
+  private flushBatch(state: HandleState): void {
+    state.flushScheduled = false
+    const batch = state.pendingBatch.splice(0, state.pendingBatch.length)
+    if (batch.length === 0) {
+      return
+    }
+    if (state.closed || state.generation !== this.generation) {
+      const err = new Error('Stale response discarded after document switch')
+      for (const req of batch) {
+        req.reject(err)
+      }
+      return
+    }
+
+    // Sort by offset and coalesce nearby/adjacent ranges within chunkBytes gap up to maxCoalesceBytes
+    batch.sort((a, b) => a.offset - b.offset || a.length - b.length)
+
+    const groups: Array<{ start: number; end: number; requests: PendingRead[] }> = []
+    for (const req of batch) {
+      const reqEnd = req.offset + req.length
+      const current = groups[groups.length - 1]
+      if (
+        current &&
+        req.offset <= current.end + this.chunkBytes &&
+        Math.max(current.end, reqEnd) - current.start <= this.maxCoalesceBytes
+      ) {
+        current.end = Math.max(current.end, reqEnd)
+        current.requests.push(req)
+      } else {
+        groups.push({ start: req.offset, end: reqEnd, requests: [req] })
+      }
+    }
+
+    for (const group of groups) {
+      const groupLength = group.end - group.start
+      void this.fetchRange(state, group.start, groupLength)
+        .then((bytes) => {
+          for (const req of group.requests) {
+            const relStart = req.offset - group.start
+            req.resolve(bytes.slice(relStart, relStart + req.length))
+          }
+        })
+        .catch((err: unknown) => {
+          const error = err instanceof Error ? err : new Error(String(err))
+          for (const req of group.requests) {
+            req.reject(error)
+          }
+        })
+    }
+  }
+
   private async fetchRange(state: HandleState, offset: number, length: number): Promise<Uint8Array> {
+    if (state.closed || state.generation !== this.generation) {
+      throw new Error('Stale response discarded after document switch')
+    }
+    if (state.fullBuffer) {
+      return state.fullBuffer.slice(offset, offset + length)
+    }
+
     const end = offset + length - 1
     const res = await this.transport(
       state.url,

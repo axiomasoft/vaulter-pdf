@@ -1,8 +1,25 @@
 {
   "name": "@vaulter/pdf-runtime",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Browser-safe PDF range reader, canvas render scheduler, coordinate geometry, and 3-way annotation/AcroForm layer merger.",
+  "license": "proprietary",
   "type": "module",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

@@ -2,4 +2,6 @@
 
 declare(strict_types=1);
 
-uses(Vaulter\Pdf\Tests\TestCase::class)->in('Feature');
+use Vaulter\Pdf\Tests\TestCase;
+
+uses(TestCase::class)->in('Feature');
